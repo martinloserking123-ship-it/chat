@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>دردشة</title>
+<style>
+body{margin:0;font:17px/1.6 sans-serif;background:#eef1ee;color:#182033}
+header{background:#00695c;color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center}
+section{padding:12px;display:grid;gap:8px}
+input,button{font:inherit;padding:10px 14px;border-radius:20px;border:1px solid #999;min-width:0}
+button{background:#00695c;color:#fff;border:0}
+#list{height:55vh;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.m{background:#fff;padding:6px 12px;border-radius:12px;align-self:flex-end;max-width:80%;overflow-wrap:anywhere}
+.me{background:#d5f5cf;align-self:flex-start}
+form{display:flex;gap:6px}form input{flex:1}
+[hidden]{display:none!important}
+#err{color:#b00020;padding:0 14px}
+</style>
+</head>
+<body>
+<header><b id="title">دردشة</b><button id="out" hidden>خروج</button></header>
+<p id="err"></p>
+<section id="auth">
+<input id="email" type="email" placeholder="الإيميل" dir="ltr">
+<input id="pass" type="password" placeholder="كلمة السر (6 حروف على الأقل)">
+<button id="login">دخول</button>
+<button id="signup">حساب جديد</button>
+</section>
+<section id="pick" hidden>
+<p>اكتب إيميل الشخص اللي عايز تكلمه (لازم يكون سجّل الأول):</p>
+<input id="friend" type="email" placeholder="إيميل صاحبك" dir="ltr">
+<button id="start">ابدأ الشات</button>
+</section>
+<section id="chat" hidden>
+<div id="list"></div>
+<form id="f"><input id="text" placeholder="اكتب رسالة" maxlength="1000" autocomplete="off"><button>إرسال</button></form>
+<button id="back">رجوع</button>
+</section>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc,addDoc,collection,query,orderBy,limitToLast,onSnapshot,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// الصق هنا الإعدادات من Firebase
+const firebaseConfig = {
+  apiKey: "AIzaSyDB_wvBKV00GLXEG4l6Xp5O8kxs0XSAfSg",
+  authDomain: "chat-8c61f.firebaseapp.com",
+  projectId: "chat-8c61f",
+  appId: "1:567574553456:web:41f511958408fea1e7e5b5"
+};
+
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+const $=id=>document.getElementById(id);
+let me,path,stop;
+const view=v=>{['auth','pick','chat'].forEach(i=>$(i).hidden=i!==v);$('out').hidden=v==='auth';$('err').textContent=''};
+const run=async fn=>{try{$('err').textContent='';await fn()}catch(e){$('err').textContent='حصلت مشكلة: '+(e.code||e.message)}};
+const creds=()=>[auth,$('email').value.trim(),$('pass').value];
+const leave=()=>{stop&&stop();stop=null;$('list').replaceChildren();$('title').textContent='دردشة'};
+
+$('signup').onclick=()=>run(()=>createUserWithEmailAndPassword(...creds()));
+$('login').onclick=()=>run(()=>signInWithEmailAndPassword(...creds()));
+$('out').onclick=()=>signOut(auth);
+$('back').onclick=()=>{leave();view('pick')};
+
+onAuthStateChanged(auth,u=>{
+  leave();me=u&&u.email;view(u?'pick':'auth');
+  if(u)run(()=>setDoc(doc(db,'users',me),{email:me}));
+});
+
+$('start').onclick=()=>run(async()=>{
+  const other=$('friend').value.trim().toLowerCase();
+  if(!other||other===me||!(await getDoc(doc(db,'users',other))).exists()){$('err').textContent='الإيميل ده مش مسجل';return}
+  const [a,b]=[me,other].sort();
+  path=collection(db,'chats',a,b);
+  view('chat');$('title').textContent=other;
+  stop=onSnapshot(query(path,orderBy('t'),limitToLast(100)),s=>{
+    $('list').replaceChildren(...s.docs.map(d=>{
+      const x=d.data(),m=document.createElement('div');
+      m.className='m'+(x.from===me?' me':'');m.textContent=x.text;return m}));
+    $('list').scrollTop=$('list').scrollHeight;
+  },e=>$('err').textContent='حصلت مشكلة: '+e.code);
+});
+
+$('f').onsubmit=e=>{
+  e.preventDefault();
+  const text=$('text').value.trim();if(!text)return;
+  $('text').value='';
+  run(()=>addDoc(path,{from:me,text,t:serverTimestamp()}));
+};
+</script>
+</body>
+</html>
